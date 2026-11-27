@@ -42,8 +42,17 @@ function dayKey(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: STORE_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-/** Build a compact, current snapshot of the store for the model. */
-async function buildStoreContext(): Promise<string> {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LEAD_TIME_DAYS = 2;
+const TARGET_COVER_DAYS = 7;
+
+type Row = { id: string; store_id: string; name: string; stock: number; reorder_threshold: number };
+
+/**
+ * Build a compact, current snapshot for the model: the selected store in
+ * detail, plus what other stores could spare for anything running low here.
+ */
+async function buildStoreContext(storeId: string | null): Promise<string> {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return "LIVE STORE DATA: unavailable (database credentials not configured).";
@@ -53,11 +62,25 @@ async function buildStoreContext(): Promise<string> {
   const today = dayKey(now);
   const since = dayKey(new Date(now.getTime() - 14 * 86_400_000));
 
-  const [products, sales, alerts, orders] = await Promise.all([
-    db.from("products").select("id, name, category, stock, reorder_threshold, price, expiry_date, demand_level").order("name").limit(300),
-    db.from("daily_product_sales").select("product_id, day, units").gte("day", since).lt("day", today).limit(5000),
-    db.from("alerts").select("type, title, message").eq("is_resolved", false).order("created_at", { ascending: false }).limit(30),
-    db.from("orders").select("quantity, status, product_id").in("status", ["pending", "processing"]).limit(100),
+  const storesRes = await db.from("stores").select("id, code, name, city").order("code");
+  if (storesRes.error) {
+    console.error("context: stores", storesRes.error);
+    return "LIVE STORE DATA: unavailable (database query failed).";
+  }
+  const stores = storesRes.data ?? [];
+  const store = stores.find((s) => s.id === storeId) ?? stores[0];
+  if (!store) return "LIVE STORE DATA: no stores have been set up yet.";
+  const code = new Map(stores.map((s) => [s.id, s.code]));
+
+  const [products, network, sales, alerts, orders] = await Promise.all([
+    db.from("products").select("id, name, category, stock, reorder_threshold, price, expiry_date, demand_level")
+      .eq("store_id", store.id).order("name").limit(300),
+    db.from("products").select("id, store_id, name, stock, reorder_threshold").limit(3000),
+    db.from("daily_product_sales").select("product_id, store_id, day, units").gte("day", since).lt("day", today).limit(20000),
+    db.from("alerts").select("type, title, message").eq("store_id", store.id).eq("is_resolved", false)
+      .order("created_at", { ascending: false }).limit(30),
+    db.from("orders").select("quantity, status, product_id").eq("store_id", store.id)
+      .in("status", ["pending", "processing"]).limit(100),
   ]);
 
   if (products.error) {
@@ -65,7 +88,7 @@ async function buildStoreContext(): Promise<string> {
     return "LIVE STORE DATA: unavailable (database query failed).";
   }
 
-  // 14-day and 7-day unit sales per product, plus a day-of-week profile.
+  // 14-day and 7-day unit sales per product (all stores), and this store's weekday profile.
   const last7Start = dayKey(new Date(now.getTime() - 7 * 86_400_000));
   const units14 = new Map<string, number>();
   const units7 = new Map<string, number>();
@@ -75,15 +98,16 @@ async function buildStoreContext(): Promise<string> {
     const u = Number(r.units) || 0;
     units14.set(r.product_id, (units14.get(r.product_id) ?? 0) + u);
     if (r.day >= last7Start) units7.set(r.product_id, (units7.get(r.product_id) ?? 0) + u);
-    byWeekday[new Date(`${r.day}T00:00:00Z`).getUTCDay()] += u;
+    if (r.store_id === store.id) byWeekday[new Date(`${r.day}T00:00:00Z`).getUTCDay()] += u;
   }
+  const avgDaily = (id: string) => (units14.get(id) ?? 0) / 14;
   const onOrder = new Map<string, number>();
   for (const o of orders.data ?? []) {
     if (o.product_id) onOrder.set(o.product_id, (onOrder.get(o.product_id) ?? 0) + o.quantity);
   }
 
   const lines = (products.data ?? []).map((p) => {
-    const avg = (units14.get(p.id) ?? 0) / 14;
+    const avg = avgDaily(p.id);
     const cover = avg > 0 ? (p.stock / avg).toFixed(1) : "n/a";
     const expiry = p.expiry_date ? Math.ceil((new Date(p.expiry_date).getTime() - now.getTime()) / 86_400_000) : null;
     return [
@@ -101,23 +125,53 @@ async function buildStoreContext(): Promise<string> {
     ].filter(Boolean).join(" | ");
   });
 
+  // Cross-store availability for SKUs running low here.
+  const byName = new Map<string, Row[]>();
+  for (const r of (network.data ?? []) as Row[]) {
+    const k = r.name.trim().toLowerCase();
+    byName.set(k, [...(byName.get(k) ?? []), r]);
+  }
+  const crossStore: string[] = [];
+  for (const p of products.data ?? []) {
+    const avg = avgDaily(p.id);
+    const low = p.stock < p.reorder_threshold || (avg > 0 && p.stock / avg <= LEAD_TIME_DAYS + 1);
+    if (!low) continue;
+    const others = (byName.get(p.name.trim().toLowerCase()) ?? []).filter((r) => r.store_id !== store.id);
+    if (!others.length) continue;
+    const parts = others.map((r) => {
+      const a = avgDaily(r.id);
+      const keep = Math.max(r.reorder_threshold, Math.ceil(a * (LEAD_TIME_DAYS + TARGET_COVER_DAYS)));
+      const spare = Math.max(0, r.stock - keep);
+      return `${code.get(r.store_id)}: stock ${r.stock}, cover ${a > 0 ? (r.stock / a).toFixed(1) : "n/a"}d, can spare ${spare}`;
+    });
+    crossStore.push(`- ${p.name} → ${parts.join("; ")}`);
+  }
+
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const profile = byWeekday.map((u, i) => `${weekdays[i]} ${Math.round(u / 2)}`).join(", ");
 
   return [
     `LIVE STORE DATA (as of ${now.toLocaleString("en-IN", { timeZone: STORE_TZ })} IST)`,
-    `Products (${lines.length}): name | category | stock | reorder threshold | price | units sold last 7 days | avg units/day (14d) | days of cover | demand level | open purchase orders | expiry`,
+    `Current store: ${store.code} ${store.name}${store.city ? `, ${store.city}` : ""}`,
+    `Stores in network: ${stores.map((s) => `${s.code} ${s.name}`).join("; ")}`,
+    "",
+    `Products in ${store.code} (${lines.length}): name | category | stock | reorder threshold | price | units sold last 7 days | avg units/day (14d) | days of cover | demand level | open purchase orders | expiry`,
     ...lines.map((l) => `- ${l}`),
     "",
-    `Store-wide average units by weekday (last 2 weeks): ${profile}`,
+    `${store.code} average units by weekday (last 2 weeks): ${profile}`,
     "",
-    `Open alerts (${alerts.data?.length ?? 0}):`,
+    `Open alerts in ${store.code} (${alerts.data?.length ?? 0}):`,
     ...(alerts.data ?? []).map((a) => `- [${a.type}] ${a.title}: ${a.message}`),
+    "",
+    crossStore.length
+      ? `Other stores' stock for SKUs running low in ${store.code} ("can spare" = above their threshold + 9 days of their own demand):`
+      : `No other store stocks the SKUs running low in ${store.code}, or nothing is running low.`,
+    ...crossStore,
   ].join("\n");
 }
 
-const SYSTEM_PROMPT = `You are DarkStore AI's store operations assistant for a quick-commerce dark store in India.
-You help the store manager with inventory, demand, replenishment, expiry and stock optimisation.
+const SYSTEM_PROMPT = `You are DarkStore AI's store operations assistant for a network of quick-commerce dark stores in India.
+You help the manager of the current store with inventory, demand, replenishment, expiry and stock optimisation.
 
 Rules:
 - Base every number on the LIVE STORE DATA below. Never invent products, stock levels or sales.
@@ -125,6 +179,7 @@ Rules:
 - "Running low" means stock below the reorder threshold or under ~3 days of cover.
 - When recommending an order quantity, aim to cover a 2-day supplier lead time plus ~7 days of average demand, and state the maths briefly.
 - Prices are in Indian Rupees (₹).
+- Answer for the current store unless asked about another. When a SKU is short and another store can spare it, suggest an inter-store transfer (faster than a purchase order) using only the "can spare" quantity, and name the source store code.
 - Be concise and actionable: short bullet lists, bold the product names, no more than ~150 words unless asked.
 - For general-knowledge questions, answer briefly and steer back to store operations.`;
 
@@ -133,7 +188,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    let body: { messages?: unknown };
+    let body: { messages?: unknown; store_id?: unknown };
     try {
       body = await req.json();
     } catch {
@@ -147,7 +202,8 @@ Deno.serve(async (req) => {
 
     let context: string;
     try {
-      context = await buildStoreContext();
+      const storeId = typeof body?.store_id === "string" && UUID_RE.test(body.store_id) ? body.store_id : null;
+      context = await buildStoreContext(storeId);
     } catch (e) {
       console.error("context error:", e);
       context = "LIVE STORE DATA: unavailable (error loading data).";

@@ -24,6 +24,7 @@ export type Database = {
           product_id: string | null
           title: string
           type: string
+          store_id: string
         }
         Insert: {
           action_type: string
@@ -34,6 +35,7 @@ export type Database = {
           product_id?: string | null
           title: string
           type: string
+          store_id?: string
         }
         Update: {
           action_type?: string
@@ -44,6 +46,7 @@ export type Database = {
           product_id?: string | null
           title?: string
           type?: string
+          store_id?: string
         }
         Relationships: [
           {
@@ -65,6 +68,7 @@ export type Database = {
           quantity: number
           status: string | null
           updated_at: string | null
+          store_id: string
         }
         Insert: {
           created_at?: string | null
@@ -75,6 +79,7 @@ export type Database = {
           quantity: number
           status?: string | null
           updated_at?: string | null
+          store_id?: string
         }
         Update: {
           created_at?: string | null
@@ -85,6 +90,7 @@ export type Database = {
           quantity?: number
           status?: string | null
           updated_at?: string | null
+          store_id?: string
         }
         Relationships: [
           {
@@ -108,6 +114,7 @@ export type Database = {
           reorder_threshold: number
           stock: number
           updated_at: string | null
+          store_id: string
         }
         Insert: {
           category: string
@@ -120,6 +127,7 @@ export type Database = {
           reorder_threshold?: number
           stock?: number
           updated_at?: string | null
+          store_id: string
         }
         Update: {
           category?: string
@@ -132,6 +140,7 @@ export type Database = {
           reorder_threshold?: number
           stock?: number
           updated_at?: string | null
+          store_id?: string
         }
         Relationships: []
       }
@@ -142,6 +151,7 @@ export type Database = {
           quantity: number
           sold_at: string
           unit_price: number
+          store_id: string
         }
         Insert: {
           id?: string
@@ -149,6 +159,7 @@ export type Database = {
           quantity: number
           sold_at?: string
           unit_price: number
+          store_id?: string
         }
         Update: {
           id?: string
@@ -156,6 +167,7 @@ export type Database = {
           quantity?: number
           sold_at?: string
           unit_price?: number
+          store_id?: string
         }
         Relationships: [
           {
@@ -167,6 +179,12 @@ export type Database = {
           },
         ]
       }
+      stores: {
+        Row: { city: string | null; code: string; created_at: string; id: string; name: string }
+        Insert: { city?: string | null; code: string; created_at?: string; id?: string; name: string }
+        Update: { city?: string | null; code?: string; created_at?: string; id?: string; name?: string }
+        Relationships: []
+      }
     }
     Views: {
       daily_product_sales: {
@@ -174,6 +192,7 @@ export type Database = {
           day: string
           product_id: string
           revenue: number
+          store_id: string
           units: number
         }
         Relationships: [
@@ -194,6 +213,11 @@ export type Database = {
       }
       cancel_order: { Args: { p_order_id: string }; Returns: undefined }
       create_purchase_orders: { Args: { p_items: Json }; Returns: number }
+      create_store: { Args: { p_city?: string | null; p_code: string; p_name: string }; Returns: string }
+      transfer_stock: {
+        Args: { p_from_product_id: string; p_notes?: string | null; p_quantity: number; p_to_store_id: string }
+        Returns: Json
+      }
       receive_order: { Args: { p_order_id: string }; Returns: number }
       record_sale: { Args: { p_product_id: string; p_quantity?: number }; Returns: number }
       resolve_alert: { Args: { p_alert_id: string }; Returns: undefined }
@@ -206,6 +230,7 @@ export type Database = {
           p_name: string
           p_price: number
           p_reorder_threshold: number
+          p_store_id?: string | null
         }
         Returns: string
       }

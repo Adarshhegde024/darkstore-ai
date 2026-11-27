@@ -7,7 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useStoreActions, type Product } from "@/hooks/useStoreData";
 import { daysUntil, type ProductInsight } from "@/lib/forecast";
 import { formatCover, formatINR } from "@/lib/metrics";
-import { AlertTriangle, Calendar, Package, Pencil, ShoppingBag, TrendingUp } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Calendar, Package, Pencil, ShoppingBag, TrendingUp } from "lucide-react";
 import { format } from "date-fns";
 
 interface ProductDetailsDialogProps {
@@ -18,6 +18,7 @@ interface ProductDetailsDialogProps {
   onRestock: () => void;
   onAdjust: () => void;
   onEdit: () => void;
+  onTransfer: () => void;
 }
 
 const Row = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
@@ -28,7 +29,7 @@ const Row = ({ label, children }: { label: React.ReactNode; children: React.Reac
 );
 
 export const ProductDetailsDialog = ({
-  open, onOpenChange, product, insight, onRestock, onAdjust, onEdit,
+  open, onOpenChange, product, insight, onRestock, onAdjust, onEdit, onTransfer,
 }: ProductDetailsDialogProps) => {
   const [saleQty, setSaleQty] = useState("1");
   const [selling, setSelling] = useState(false);
@@ -143,11 +144,14 @@ export const ProductDetailsDialog = ({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="flex-wrap gap-2 sm:gap-2">
           <Button variant="outline" onClick={onEdit}>
             <Pencil className="mr-1 h-4 w-4" /> Edit
           </Button>
           <Button variant="outline" onClick={onAdjust}>Adjust</Button>
+          <Button variant="outline" onClick={onTransfer}>
+            <ArrowRightLeft className="mr-1 h-4 w-4" /> Transfer
+          </Button>
           <Button onClick={onRestock}>Restock</Button>
         </DialogFooter>
       </DialogContent>

@@ -13,11 +13,13 @@ interface ProductFormDialogProps {
   /** Present when editing; absent when adding a new SKU. */
   product?: Product;
   categories: string[];
+  /** Store a new product is created in. */
+  storeId: string;
 }
 
 const empty = { name: "", category: "", price: "", reorder_threshold: "20", expiry_date: "", initial_stock: "0" };
 
-export const ProductFormDialog = ({ open, onOpenChange, product, categories }: ProductFormDialogProps) => {
+export const ProductFormDialog = ({ open, onOpenChange, product, categories, storeId }: ProductFormDialogProps) => {
   const [form, setForm] = useState(empty);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -63,6 +65,7 @@ export const ProductFormDialog = ({ open, onOpenChange, product, categories }: P
     try {
       await saveProduct({
         id: product?.id,
+        store_id: storeId,
         name: form.name.trim(),
         category: form.category.trim(),
         price,

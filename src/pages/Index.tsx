@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Sparkles, TrendingUp, TrendingDown, Package, AlertTriangle, MessageSquare, IndianRupee, RefreshCw } from "lucide-react";
+import { type ReactNode } from "react";
+import { Sparkles, TrendingUp, TrendingDown, Package, AlertTriangle, IndianRupee, RefreshCw, MapPin } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -8,12 +8,13 @@ import heroBanner from "@/assets/hero-banner.jpg";
 import StoreHealthCard from "@/components/StoreHealthCard";
 import InventoryGrid from "@/components/InventoryGrid";
 import DemandForecast from "@/components/DemandForecast";
-import AIAssistant from "@/components/AIAssistant";
+import AppHeader from "@/components/AppHeader";
 import QuickActions from "@/components/QuickActions";
 import OrdersPanel from "@/components/OrdersPanel";
 import { StoreDialogsProvider } from "@/components/dialogs/StoreDialogsProvider";
 import { useRealtimeSync, useStoreAnalytics } from "@/hooks/useStoreData";
 import { formatINR } from "@/lib/metrics";
+import { useCurrentStore } from "@/hooks/useStores";
 
 interface StatProps {
   label: string;
@@ -37,33 +38,19 @@ const Stat = ({ label, value, sub, icon, className = "" }: StatProps) => (
 );
 
 const Index = () => {
-  const [showChat, setShowChat] = useState(false);
-  useRealtimeSync();
-  const { products, alerts, orders, insights, forecast, metrics, isLoading, error, refetch } = useStoreAnalytics();
+  const { store, storeId, error: storesError, isLoading: storesLoading, stores } = useCurrentStore();
+  useRealtimeSync(storeId);
+  const analytics = useStoreAnalytics(storeId);
+  const { products, alerts, orders, insights, forecast, metrics, refetch } = analytics;
+  const error = storesError ?? analytics.error;
+  const noStores = !storesLoading && !storesError && stores.length === 0;
+  const isLoading = !noStores && analytics.isLoading;
 
   const wow = metrics?.unitsWowPct ?? null;
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-ai shadow-glow-ai">
-                <Sparkles className="h-6 w-6 text-primary-foreground" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-foreground">DarkStore AI</h1>
-                <p className="text-xs text-muted-foreground">Intelligent Store Management</p>
-              </div>
-            </div>
-            <Button onClick={() => setShowChat((s) => !s)} className="bg-gradient-ai shadow-glow-ai transition-opacity hover:opacity-90">
-              <MessageSquare className="mr-2 h-4 w-4" />
-              {showChat ? "Hide AI Assistant" : "Ask AI Assistant"}
-            </Button>
-          </div>
-        </div>
-      </header>
+      <AppHeader />
 
       <section className="relative overflow-hidden">
         <div className="absolute inset-0 opacity-30">
@@ -80,11 +67,22 @@ const Index = () => {
           <p className="mx-auto max-w-2xl text-xl text-muted-foreground">
             Zero missed orders. Zero wastage. Powered by predictive AI that thinks ahead.
           </p>
+          {store && (
+            <p className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-3 py-1 text-sm text-foreground">
+              <MapPin className="h-3.5 w-3.5 text-primary" />
+              <span className="font-mono text-xs text-muted-foreground">{store.code}</span> {store.name}
+              {store.city && <span className="text-muted-foreground">· {store.city}</span>}
+            </p>
+          )}
         </div>
       </section>
 
       <main className="container mx-auto space-y-6 px-4 py-8">
-        {error ? (
+        {noStores ? (
+          <Card className="p-10 text-center text-muted-foreground">
+            No stores yet. Use the store menu in the header to add your first store.
+          </Card>
+        ) : error ? (
           <Card className="flex flex-col items-center gap-3 border-destructive/50 p-10 text-center">
             <AlertTriangle className="h-8 w-8 text-destructive" />
             <p className="font-semibold">Couldn't load store data</p>
@@ -106,7 +104,7 @@ const Index = () => {
             </div>
           </div>
         ) : (
-          <StoreDialogsProvider products={products} insights={insights} alerts={alerts} orders={orders}>
+          <StoreDialogsProvider storeId={storeId!} products={products} insights={insights} alerts={alerts} orders={orders}>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
               <Stat
                 label="Units Sold (7 days)"
@@ -169,8 +167,6 @@ const Index = () => {
           </StoreDialogsProvider>
         )}
       </main>
-
-      {showChat && <AIAssistant onClose={() => setShowChat(false)} />}
     </div>
   );
 };

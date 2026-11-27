@@ -7,10 +7,11 @@ import { ProductDetailsDialog } from "./ProductDetailsDialog";
 import { GenerateOrderDialog } from "./GenerateOrderDialog";
 import { AllAlertsDialog } from "./AllAlertsDialog";
 import { ProductFormDialog } from "./ProductFormDialog";
+import { TransferDialog } from "./TransferDialog";
 
 type DialogState =
   | { kind: "none" }
-  | { kind: "restock" | "adjust" | "details"; productId: string }
+  | { kind: "restock" | "adjust" | "details" | "transfer"; productId: string }
   | { kind: "generate-order"; productIds?: string[] }
   | { kind: "all-alerts" }
   | { kind: "product-form"; productId?: string };
@@ -19,6 +20,7 @@ interface StoreDialogs {
   openRestock: (productId: string) => void;
   openAdjust: (productId: string) => void;
   openDetails: (productId: string) => void;
+  openTransfer: (productId: string) => void;
   openGenerateOrder: (productIds?: string[]) => void;
   openAllAlerts: () => void;
   openProductForm: (productId?: string) => void;
@@ -35,6 +37,7 @@ export function useStoreDialogs(): StoreDialogs {
 }
 
 interface Props {
+  storeId: string;
   products: Product[];
   insights: Map<string, ProductInsight>;
   alerts: Alert[];
@@ -42,7 +45,7 @@ interface Props {
   children: ReactNode;
 }
 
-export function StoreDialogsProvider({ products, insights, alerts, orders, children }: Props) {
+export function StoreDialogsProvider({ storeId, products, insights, alerts, orders, children }: Props) {
   const [state, setState] = useState<DialogState>({ kind: "none" });
   const close = () => setState({ kind: "none" });
 
@@ -56,6 +59,7 @@ export function StoreDialogsProvider({ products, insights, alerts, orders, child
       openAdjust,
       openDetails,
       openGenerateOrder,
+      openTransfer: (productId: string) => setState({ kind: "transfer", productId }),
       openAllAlerts: () => setState({ kind: "all-alerts" }),
       openProductForm: (productId?: string) => setState({ kind: "product-form", productId }),
       handleAlertAction: (alert: Alert) => {
@@ -96,7 +100,9 @@ export function StoreDialogsProvider({ products, insights, alerts, orders, child
         onRestock={() => product && api.openRestock(product.id)}
         onAdjust={() => product && api.openAdjust(product.id)}
         onEdit={() => product && api.openProductForm(product.id)}
+        onTransfer={() => product && api.openTransfer(product.id)}
       />
+      <TransferDialog open={state.kind === "transfer"} onOpenChange={onOpenChange} product={product} insight={insight} />
       <GenerateOrderDialog
         open={state.kind === "generate-order"}
         onOpenChange={onOpenChange}
@@ -115,6 +121,7 @@ export function StoreDialogsProvider({ products, insights, alerts, orders, child
         open={state.kind === "product-form"}
         onOpenChange={onOpenChange}
         product={state.kind === "product-form" ? product : undefined}
+        storeId={storeId}
         categories={[...new Set(products.map((p) => p.category))].sort()}
       />
     </Ctx.Provider>

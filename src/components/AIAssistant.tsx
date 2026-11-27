@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { X, Send, Sparkles, Loader2 } from "lucide-react";
 import aiAssistant from "@/assets/ai-assistant.png";
 import { createSSEParser } from "@/lib/sse";
+import type { Store } from "@/hooks/useStores";
 
 interface Message {
   role: "user" | "assistant";
@@ -14,16 +15,16 @@ interface Message {
 }
 
 interface AIAssistantProps {
+  store: Pick<Store, "id" | "code" | "name">;
   onClose: () => void;
 }
 
-const GREETING: Message = {
+const greeting = (store: AIAssistantProps["store"]): Message => ({
   role: "assistant",
-  content:
-    "Hello! I'm your AI Store Assistant, connected to live inventory and sales. Ask me what's running low, what to reorder, or what demand looks like this weekend.",
-};
+  content: `Hello! I'm your AI Store Assistant for **${store.code} ${store.name}**, connected to live inventory and sales across the network. Ask me what's running low, what to reorder, or whether another store can cover a shortage.`,
+});
 
-const SUGGESTIONS = ["What's running low?", "Top sellers this week?", "What should I reorder today?", "Weekend forecast?"];
+const SUGGESTIONS = ["What's running low?", "Top sellers this week?", "Can another store cover our shortages?", "Weekend forecast?"];
 
 /** Render **bold** spans inside a line. */
 function inline(text: string): ReactNode[] {
@@ -70,8 +71,8 @@ function Markdown({ text }: { text: string }) {
   return <div className="space-y-2 text-sm">{blocks}</div>;
 }
 
-const AIAssistant = ({ onClose }: AIAssistantProps) => {
-  const [messages, setMessages] = useState<Message[]>([GREETING]);
+const AIAssistant = ({ store, onClose }: AIAssistantProps) => {
+  const [messages, setMessages] = useState<Message[]>(() => [greeting(store)]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -97,7 +98,7 @@ const AIAssistant = ({ onClose }: AIAssistantProps) => {
     const history = [...messages, { role: "user" as const, content }];
     // Don't feed the greeting or previous errors back to the model.
     const payload = history
-      .filter((m, i) => !(i === 0 && m === GREETING) && !m.error)
+      .filter((m, i) => i !== 0 && !m.error)
       .slice(-20)
       .map(({ role, content }) => ({ role, content }));
 
@@ -112,7 +113,7 @@ const AIAssistant = ({ onClose }: AIAssistantProps) => {
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant-chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ messages: payload }),
+        body: JSON.stringify({ messages: payload, store_id: store.id }),
         signal: controller.signal,
       });
 
@@ -168,7 +169,7 @@ const AIAssistant = ({ onClose }: AIAssistantProps) => {
               AI Assistant
               <Badge className="bg-success/20 text-xs text-success">Live data</Badge>
             </h3>
-            <p className="text-xs text-muted-foreground">Ask about stock, demand, reorders</p>
+            <p className="text-xs text-muted-foreground">{store.code} · stock, demand, reorders, transfers</p>
           </div>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} className="hover:bg-destructive/20" aria-label="Close assistant">
