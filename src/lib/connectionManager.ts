@@ -39,7 +39,7 @@ class ConnectionManager {
     const url =
       (typeof window !== "undefined" && localStorage.getItem(STORAGE_CUSTOM_URL)) ||
       import.meta.env.VITE_SUPABASE_URL ||
-      null;
+      "https://otqfnajmsemlbsilqtki.supabase.co";
 
     return {
       mode: this.mode,

@@ -125,8 +125,9 @@ const AIAssistant = ({ store, onClose }: AIAssistantProps) => {
         return;
       }
 
-      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-      const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant-chat`, {
+      const base = import.meta.env.VITE_SUPABASE_URL || "https://otqfnajmsemlbsilqtki.supabase.co";
+      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "placeholder-key";
+      const resp = await fetch(`${base}/functions/v1/ai-assistant-chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
         body: JSON.stringify({ messages: payload, store_id: store.id }),
