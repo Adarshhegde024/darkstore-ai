@@ -16,6 +16,8 @@ interface Message {
   error?: boolean;
 }
 
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/client";
+
 interface AIAssistantProps {
   store: Pick<Store, "id" | "code" | "name">;
   onClose: () => void;
@@ -125,8 +127,8 @@ const AIAssistant = ({ store, onClose }: AIAssistantProps) => {
         return;
       }
 
-      const base = import.meta.env.VITE_SUPABASE_URL || "https://otqfnajmsemlbsilqtki.supabase.co";
-      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "placeholder-key";
+      const base = SUPABASE_URL;
+      const key = SUPABASE_PUBLISHABLE_KEY;
       const resp = await fetch(`${base}/functions/v1/ai-assistant-chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { addDays, storeDayKey } from "@/lib/forecast";
 import { queryKeys } from "./useStoreData";
@@ -294,12 +294,11 @@ export function useChannelRealtime(storeId: string | null) {
 // ---------------------------------------------------------------- actions
 
 const gatewayUrl = (path: string) => {
-  const base = import.meta.env.VITE_SUPABASE_URL || "https://otqfnajmsemlbsilqtki.supabase.co";
-  return `${base}/functions/v1/channel-gateway/${path}`;
+  return `${SUPABASE_URL}/functions/v1/channel-gateway/${path}`;
 };
 
 async function callGateway<T>(path: string, body: unknown): Promise<T> {
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "placeholder-key";
+  const key = SUPABASE_PUBLISHABLE_KEY;
   const res = await fetch(gatewayUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },

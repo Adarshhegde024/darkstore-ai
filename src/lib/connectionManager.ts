@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, SUPABASE_URL } from "@/integrations/supabase/client";
 
 export type ConnectionMode = "local" | "cloud";
 
@@ -38,8 +38,7 @@ class ConnectionManager {
   public getStatus(): ConnectionStatus {
     const url =
       (typeof window !== "undefined" && localStorage.getItem(STORAGE_CUSTOM_URL)) ||
-      import.meta.env.VITE_SUPABASE_URL ||
-      "https://otqfnajmsemlbsilqtki.supabase.co";
+      SUPABASE_URL;
 
     return {
       mode: this.mode,
