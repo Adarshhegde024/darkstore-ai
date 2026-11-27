@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="aiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#8B5CF6" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Glowing Rounded Badge -->
+  <rect x="32" y="32" width="448" height="448" rx="112" ry="112" fill="url(#aiGrad)" filter="url(#glow)"/>
+
+  <!-- Main Sparkle Star -->
+  <path d="M256 104 C256 192 256 192 344 256 C256 320 256 320 256 408 C256 320 256 320 168 256 C256 192 256 192 256 104 Z" fill="#FFFFFF"/>
+
+  <!-- Top-Left Accent Sparkle -->
+  <path d="M142 124 C142 148 142 148 166 164 C142 180 142 180 142 204 C142 180 142 180 118 164 C142 148 142 148 142 124 Z" fill="#FFFFFF" opacity="0.95"/>
+
+  <!-- Bottom-Right Accent Sparkle -->
+  <path d="M374 316 C374 336 374 336 394 350 C374 364 374 364 374 384 C374 364 374 364 354 350 C374 336 374 336 374 316 Z" fill="#FFFFFF" opacity="0.9"/>
+</svg>
