@@ -13,4 +13,4 @@ shadow_port = 54320
 major_version = 15
 
 [functions.ai-assistant-chat]
-verify_jwt = false
+verify_jwt = true

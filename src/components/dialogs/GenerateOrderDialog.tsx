@@ -1,91 +1,79 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { ShoppingCart } from "lucide-react";
-
-interface Product {
-  id: string;
-  name: string;
-  stock: number;
-  reorder_threshold: number;
-}
+import { useStoreActions, type Order, type Product } from "@/hooks/useStoreData";
+import { LEAD_TIME_DAYS, type ProductInsight } from "@/lib/forecast";
+import { formatCover, formatINR } from "@/lib/metrics";
+import { ShoppingCart, Sparkles } from "lucide-react";
 
 interface GenerateOrderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  products: Product[];
+  insights: Map<string, ProductInsight>;
+  orders: Order[];
+  /** Product ids to tick by default (e.g. the one an alert was raised for). */
+  preselect?: string[];
 }
 
-export const GenerateOrderDialog = ({ open, onOpenChange }: GenerateOrderDialogProps) => {
-  const [lowStockProducts, setLowStockProducts] = useState<Product[]>([]);
-  const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set());
+export const GenerateOrderDialog = ({ open, onOpenChange, products, insights, orders, preselect }: GenerateOrderDialogProps) => {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [qty, setQty] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+  const { createPurchaseOrders } = useStoreActions();
+
+  // Candidates: below threshold, or running out before a new order could land,
+  // and not already on an open purchase order.
+  const candidates = useMemo(() => {
+    const onOrder = new Set(
+      orders.filter((o) => o.status === "pending" || o.status === "processing").map((o) => o.product_id),
+    );
+    return products
+      .filter((p) => !onOrder.has(p.id))
+      .filter((p) => {
+        const ins = insights.get(p.id);
+        return p.stock < p.reorder_threshold || (ins && ins.daysOfCover <= LEAD_TIME_DAYS + 1);
+      })
+      .filter((p) => (insights.get(p.id)?.suggestedOrderQty ?? 0) > 0)
+      .sort((a, b) => (insights.get(a.id)?.daysOfCover ?? 0) - (insights.get(b.id)?.daysOfCover ?? 0));
+  }, [products, insights, orders]);
 
   useEffect(() => {
-    if (open) {
-      fetchLowStockProducts();
-    }
+    if (!open) return;
+    const ids = preselect?.length ? preselect.filter((id) => candidates.some((c) => c.id === id)) : [];
+    setSelected(new Set(ids.length ? ids : candidates.map((c) => c.id)));
+    setQty(Object.fromEntries(candidates.map((c) => [c.id, String(insights.get(c.id)?.suggestedOrderQty ?? 0)])));
+    // Only reset when the dialog opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const fetchLowStockProducts = async () => {
-    const { data } = await supabase
-      .from('products')
-      .select('id, name, stock, reorder_threshold');
-    
-    if (data) {
-      const filtered = data.filter(p => p.stock < p.reorder_threshold);
-      setLowStockProducts(filtered);
-      setSelectedProducts(new Set(filtered.map(p => p.id)));
-    }
-  };
+  const lines = candidates
+    .filter((p) => selected.has(p.id))
+    .map((p) => ({ product: p, quantity: Number(qty[p.id]) }));
+  const valid = lines.length > 0 && lines.every((l) => Number.isInteger(l.quantity) && l.quantity > 0 && l.quantity <= 100000);
+  const total = lines.reduce((a, l) => a + (valid ? l.quantity * Number(l.product.price) : 0), 0);
 
-  const toggleProduct = (productId: string) => {
-    const newSelected = new Set(selectedProducts);
-    if (newSelected.has(productId)) {
-      newSelected.delete(productId);
-    } else {
-      newSelected.add(productId);
-    }
-    setSelectedProducts(newSelected);
-  };
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-  const handleGenerateOrder = async () => {
+  const handleGenerate = async () => {
+    if (!valid) return;
     setLoading(true);
     try {
-      const orders = lowStockProducts
-        .filter(p => selectedProducts.has(p.id))
-        .map(p => ({
-          product_id: p.id,
-          quantity: p.reorder_threshold - p.stock + 10,
-          order_type: 'generated' as const,
-          status: 'pending' as const,
-          notes: `Auto-generated order for ${p.name}`
-        }));
-
-      const { error } = await supabase.from('orders').insert(orders);
-      if (error) throw error;
-
-      // Mark low stock alerts as resolved
-      await supabase
-        .from('alerts')
-        .update({ is_resolved: true })
-        .eq('action_type', 'generate_order');
-
-      toast({
-        title: "Orders Generated",
-        description: `${orders.length} purchase orders created successfully`,
-      });
-
+      const count = await createPurchaseOrders(lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })));
+      toast({ title: "Purchase orders created", description: `${count} order(s) are pending. Mark them received when they arrive.` });
       onOpenChange(false);
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to generate orders",
-        variant: "destructive",
-      });
+    } catch (e) {
+      toast({ title: "Couldn't create orders", description: (e as Error).message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -99,46 +87,51 @@ export const GenerateOrderDialog = ({ open, onOpenChange }: GenerateOrderDialogP
             <ShoppingCart className="w-5 h-5" />
             Generate Purchase Orders
           </DialogTitle>
-          <DialogDescription>
-            Select products to include in the purchase order
+          <DialogDescription className="flex items-center gap-1">
+            <Sparkles className="h-3 w-3 text-primary" />
+            Quantities are AI-suggested from recent demand. Edit any line before confirming.
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-96 overflow-y-auto space-y-2 py-4">
-          {lowStockProducts.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              No products below reorder threshold
+        <div className="max-h-96 space-y-2 overflow-y-auto py-2">
+          {candidates.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Nothing needs ordering right now. Every SKU is above threshold or already on order.
             </p>
           ) : (
-            lowStockProducts.map((product) => (
-              <div
-                key={product.id}
-                className="flex items-center space-x-3 p-3 rounded-lg border bg-secondary/30 hover:bg-secondary/50 transition-colors"
-              >
-                <Checkbox
-                  checked={selectedProducts.has(product.id)}
-                  onCheckedChange={() => toggleProduct(product.id)}
-                />
-                <div className="flex-1">
-                  <p className="font-medium text-sm">{product.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Current: {product.stock} | Threshold: {product.reorder_threshold} | 
-                    Order: {product.reorder_threshold - product.stock + 10} units
-                  </p>
+            candidates.map((p) => {
+              const ins = insights.get(p.id);
+              return (
+                <div key={p.id} className="flex items-center gap-3 rounded-lg border bg-secondary/30 p-3">
+                  <Checkbox checked={selected.has(p.id)} onCheckedChange={() => toggle(p.id)} aria-label={`Include ${p.name}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{p.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Stock {p.stock} / {p.reorder_threshold} · {ins ? formatCover(ins.daysOfCover) : "—"} cover
+                    </p>
+                  </div>
+                  <Input
+                    type="number"
+                    min={1}
+                    step={1}
+                    className="h-8 w-20"
+                    value={qty[p.id] ?? ""}
+                    onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
+                    disabled={!selected.has(p.id)}
+                    aria-label={`Quantity for ${p.name}`}
+                  />
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button 
-            onClick={handleGenerateOrder} 
-            disabled={loading || selectedProducts.size === 0}
-          >
-            {loading ? "Generating..." : `Generate ${selectedProducts.size} Orders`}
-          </Button>
+        <DialogFooter className="items-center gap-2 sm:justify-between">
+          <span className="text-xs text-muted-foreground">{lines.length > 0 && valid && `Est. cost ${formatINR(total)}`}</span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button onClick={handleGenerate} disabled={loading || !valid}>
+              {loading ? "Creating..." : `Create ${lines.length} Order${lines.length === 1 ? "" : "s"}`}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

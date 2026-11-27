@@ -135,12 +135,80 @@ export type Database = {
         }
         Relationships: []
       }
+      sales: {
+        Row: {
+          id: string
+          product_id: string
+          quantity: number
+          sold_at: string
+          unit_price: number
+        }
+        Insert: {
+          id?: string
+          product_id: string
+          quantity: number
+          sold_at?: string
+          unit_price: number
+        }
+        Update: {
+          id?: string
+          product_id?: string
+          quantity?: number
+          sold_at?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
-      [_ in never]: never
+      daily_product_sales: {
+        Row: {
+          day: string
+          product_id: string
+          revenue: number
+          units: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
-      [_ in never]: never
+      adjust_product_stock: {
+        Args: { p_delta: number; p_notes?: string | null; p_order_type?: string; p_product_id: string }
+        Returns: number
+      }
+      cancel_order: { Args: { p_order_id: string }; Returns: undefined }
+      create_purchase_orders: { Args: { p_items: Json }; Returns: number }
+      receive_order: { Args: { p_order_id: string }; Returns: number }
+      record_sale: { Args: { p_product_id: string; p_quantity?: number }; Returns: number }
+      resolve_alert: { Args: { p_alert_id: string }; Returns: undefined }
+      upsert_product: {
+        Args: {
+          p_category: string
+          p_expiry_date?: string | null
+          p_id?: string | null
+          p_initial_stock?: number
+          p_name: string
+          p_price: number
+          p_reorder_threshold: number
+        }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

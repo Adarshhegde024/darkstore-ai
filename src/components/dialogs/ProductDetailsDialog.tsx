@@ -1,31 +1,62 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Package, TrendingUp, AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { useStoreActions, type Product } from "@/hooks/useStoreData";
+import { daysUntil, type ProductInsight } from "@/lib/forecast";
+import { formatCover, formatINR } from "@/lib/metrics";
+import { AlertTriangle, Calendar, Package, Pencil, ShoppingBag, TrendingUp } from "lucide-react";
 import { format } from "date-fns";
-
-interface Product {
-  id: string;
-  name: string;
-  category: string;
-  stock: number;
-  reorder_threshold: number;
-  price: number;
-  expiry_date: string | null;
-  demand_level: string;
-}
 
 interface ProductDetailsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product?: Product;
+  insight?: ProductInsight;
+  onRestock: () => void;
+  onAdjust: () => void;
+  onEdit: () => void;
 }
 
-export const ProductDetailsDialog = ({ open, onOpenChange, product }: ProductDetailsDialogProps) => {
+const Row = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
+  <div className="flex items-center justify-between gap-4">
+    <span className="flex items-center gap-1 text-sm text-muted-foreground">{label}</span>
+    <span className="text-right font-semibold">{children}</span>
+  </div>
+);
+
+export const ProductDetailsDialog = ({
+  open, onOpenChange, product, insight, onRestock, onAdjust, onEdit,
+}: ProductDetailsDialogProps) => {
+  const [saleQty, setSaleQty] = useState("1");
+  const [selling, setSelling] = useState(false);
+  const { toast } = useToast();
+  const { recordSale } = useStoreActions();
+
+  useEffect(() => {
+    if (open) setSaleQty("1");
+  }, [open]);
+
   if (!product) return null;
 
-  const daysUntilExpiry = product.expiry_date 
-    ? Math.ceil((new Date(product.expiry_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    : null;
+  const expiryDays = product.expiry_date ? daysUntil(product.expiry_date) : null;
+  const qty = Number(saleQty);
+  const saleValid = Number.isInteger(qty) && qty > 0 && qty <= product.stock;
+
+  const handleSale = async () => {
+    if (!saleValid) return;
+    setSelling(true);
+    try {
+      const stock = await recordSale(product.id, qty);
+      toast({ title: "Sale recorded", description: `${qty} × ${product.name}. ${stock} units left.` });
+    } catch (e) {
+      toast({ title: "Sale failed", description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setSelling(false);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,77 +64,92 @@ export const ProductDetailsDialog = ({ open, onOpenChange, product }: ProductDet
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Package className="w-5 h-5" />
-            Product Details
+            {product.name}
           </DialogTitle>
           <DialogDescription>
-            Complete information about {product.name}
+            <Badge variant="secondary">{product.category}</Badge>
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-4">
-          <div className="space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Product Name</span>
-              <span className="font-semibold">{product.name}</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Category</span>
-              <Badge variant="secondary">{product.category}</Badge>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Current Stock</span>
-              <span className="font-semibold">{product.stock} units</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Reorder Threshold</span>
-              <span className="font-semibold">{product.reorder_threshold} units</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Price</span>
-              <span className="font-semibold text-primary">₹{product.price}</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground flex items-center gap-1">
-                <TrendingUp className="w-3 h-3" />
-                Demand Level
-              </span>
-              <Badge className={
-                product.demand_level === 'high' ? 'bg-success/20 text-success' :
-                product.demand_level === 'medium' ? 'bg-warning/20 text-warning' :
-                'bg-muted text-muted-foreground'
-              }>
-                {product.demand_level}
-              </Badge>
-            </div>
-            {product.expiry_date && (
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-muted-foreground flex items-center gap-1">
-                  <Calendar className="w-3 h-3" />
-                  Expiry Date
-                </span>
-                <div className="text-right">
-                  <p className="font-semibold">{format(new Date(product.expiry_date), 'MMM dd, yyyy')}</p>
-                  {daysUntilExpiry !== null && daysUntilExpiry <= 7 && (
-                    <p className="text-xs text-warning flex items-center gap-1 justify-end">
-                      <AlertTriangle className="w-3 h-3" />
-                      {daysUntilExpiry} days left
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
 
-          {product.stock < product.reorder_threshold && (
-            <div className="p-3 bg-warning/10 rounded-lg border border-warning/30">
-              <p className="text-sm text-warning font-medium">
-                ⚠️ Stock is below reorder threshold
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Consider restocking to maintain optimal inventory levels
+        <div className="space-y-3 py-2">
+          <Row label="Current stock">{product.stock} units</Row>
+          <Row label="Reorder threshold">{product.reorder_threshold} units</Row>
+          <Row label="Price">
+            <span className="text-primary">{formatINR(Number(product.price))}</span>
+          </Row>
+          <Row label="Stock value">{formatINR(product.stock * Number(product.price))}</Row>
+          <Row label={<><TrendingUp className="h-3 w-3" /> Demand level</>}>
+            <Badge
+              className={
+                product.demand_level === "high" ? "bg-success/20 text-success"
+                  : product.demand_level === "medium" ? "bg-warning/20 text-warning"
+                    : "bg-muted text-muted-foreground"
+              }
+            >
+              {product.demand_level ?? "unknown"}
+            </Badge>
+          </Row>
+          {insight && (
+            <>
+              <Row label="Sold, last 7 days">
+                {insight.unitsLast7} units
+                {insight.unitsPrev7 > 0 && (
+                  <span className={`ml-1 text-xs ${insight.unitsLast7 >= insight.unitsPrev7 ? "text-success" : "text-destructive"}`}>
+                    ({insight.unitsLast7 >= insight.unitsPrev7 ? "+" : ""}
+                    {Math.round(((insight.unitsLast7 - insight.unitsPrev7) / insight.unitsPrev7) * 100)}%)
+                  </span>
+                )}
+              </Row>
+              <Row label="Forecast, next 7 days">{insight.forecast7} units</Row>
+              <Row label="Days of cover">{formatCover(insight.daysOfCover)}</Row>
+            </>
+          )}
+          {product.expiry_date && (
+            <Row label={<><Calendar className="h-3 w-3" /> Expiry date</>}>
+              <p>{format(new Date(product.expiry_date), "MMM dd, yyyy")}</p>
+              {expiryDays !== null && expiryDays <= 7 && (
+                <p className="flex items-center justify-end gap-1 text-xs text-warning">
+                  <AlertTriangle className="h-3 w-3" />
+                  {expiryDays < 0 ? "Expired" : `${expiryDays} day(s) left`}
+                </p>
+              )}
+            </Row>
+          )}
+
+          {insight && insight.suggestedOrderQty > 0 && (
+            <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs">
+              <p className="font-medium text-warning">AI recommendation: order {insight.suggestedOrderQty} units</p>
+              <p className="mt-1 text-muted-foreground">
+                That restores the threshold and covers the supplier lead time plus about a week of forecast demand.
               </p>
             </div>
           )}
+
+          <div className="flex items-center gap-2 border-t border-border pt-3">
+            <ShoppingBag className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm text-muted-foreground">Record sale</span>
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              value={saleQty}
+              onChange={(e) => setSaleQty(e.target.value)}
+              className="ml-auto h-8 w-20"
+              aria-label="Units sold"
+            />
+            <Button size="sm" variant="secondary" disabled={!saleValid || selling} onClick={handleSale}>
+              {selling ? "..." : "Sell"}
+            </Button>
+          </div>
         </div>
+
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button variant="outline" onClick={onEdit}>
+            <Pencil className="mr-1 h-4 w-4" /> Edit
+          </Button>
+          <Button variant="outline" onClick={onAdjust}>Adjust</Button>
+          <Button onClick={onRestock}>Restock</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
