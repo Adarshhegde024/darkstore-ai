@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Link2, Play, Radio, RefreshCw, Square } from "lucide-react";
+import { AlertTriangle, Key, Link2, Play, Radio, RefreshCw, Square } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { OrderFeed } from "@/components/channels/OrderFeed";
 import { ListingsMatrix } from "@/components/channels/ListingsMatrix";
 import { ActivityLog } from "@/components/channels/ActivityLog";
 import { WebhookSetupDialog } from "@/components/channels/WebhookSetupDialog";
+import { ChannelCredentialsDialog } from "@/components/channels/ChannelCredentialsDialog";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentStore } from "@/hooks/useStores";
 import { useProducts } from "@/hooks/useStoreData";
@@ -45,6 +46,7 @@ const ChannelsPage = () => {
   const [simulating, setSimulating] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [credsOpen, setCredsOpen] = useState(false);
   const inFlight = useRef(false);
 
   // Stop the simulator when switching stores.
@@ -128,6 +130,9 @@ const ChannelsPage = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setCredsOpen(true)}>
+              <Key className="mr-1 h-4 w-4" /> Partner Credentials
+            </Button>
             <Button variant="outline" onClick={() => setSetupOpen(true)}>
               <Link2 className="mr-1 h-4 w-4" /> Connect a channel
             </Button>
@@ -209,6 +214,9 @@ const ChannelsPage = () => {
       </main>
       {store && channels.data && (
         <WebhookSetupDialog open={setupOpen} onOpenChange={setSetupOpen} channels={channels.data} storeCode={store.code} />
+      )}
+      {channels.data && (
+        <ChannelCredentialsDialog open={credsOpen} onOpenChange={setCredsOpen} channels={channels.data} />
       )}
     </div>
   );

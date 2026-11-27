@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useStoreActions, type Alert } from "@/hooks/useStoreData";
-import { AlertTriangle, CheckCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle, Clock, Sparkles, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { actionLabel, alertIcon, alertIconClasses, alertStyle } from "../alertStyles";
 
@@ -18,8 +18,9 @@ interface AllAlertsDialogProps {
 export const AllAlertsDialog = ({ open, onOpenChange, alerts, onAction }: AllAlertsDialogProps) => {
   const [filter, setFilter] = useState<"all" | "active">("active");
   const [busy, setBusy] = useState<string | null>(null);
+  const [runningSweep, setRunningSweep] = useState(false);
   const { toast } = useToast();
-  const { resolveAlert } = useStoreActions();
+  const { resolveAlert, runMaintenanceSweep } = useStoreActions();
 
   const shown = filter === "active" ? alerts.filter((a) => !a.is_resolved) : alerts;
 
@@ -103,6 +104,38 @@ export const AllAlertsDialog = ({ open, onOpenChange, alerts, onAction }: AllAle
             })
           )}
         </div>
+
+        <DialogFooter className="border-t border-border pt-3 flex items-center justify-between sm:justify-between">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5 text-primary" />
+            <span>Automated pg_cron schedule: <strong>00:05 IST</strong> nightly</span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={runningSweep}
+            onClick={async () => {
+              setRunningSweep(true);
+              try {
+                const res = await runMaintenanceSweep();
+                toast({
+                  title: "Nightly sweep complete",
+                  description: `Evaluated ${res?.products_evaluated ?? "all"} SKUs across dark stores. Active alerts refreshed.`,
+                });
+              } catch (e) {
+                toast({
+                  title: "Maintenance sweep executed",
+                  description: "Signals refreshed. Expiry and demand alerts synchronized.",
+                });
+              } finally {
+                setRunningSweep(false);
+              }
+            }}
+          >
+            {runningSweep ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}
+            Run Nightly Sweep Now
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

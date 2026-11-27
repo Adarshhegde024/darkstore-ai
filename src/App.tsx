@@ -8,6 +8,7 @@ import NotFound from "./pages/NotFound";
 import NetworkPage from "./pages/Network";
 import ChannelsPage from "./pages/Channels";
 import { StoreProvider } from "./hooks/useStores";
+import { AuthProvider } from "./contexts/AuthContext";
 
 const queryClient = new QueryClient();
 
@@ -17,15 +18,17 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <StoreProvider>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/network" element={<NetworkPage />} />
-          <Route path="/channels" element={<ChannelsPage />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-        </StoreProvider>
+        <AuthProvider>
+          <StoreProvider>
+            <Routes>
+              <Route path="/" element={<Index />} />
+              <Route path="/network" element={<NetworkPage />} />
+              <Route path="/channels" element={<ChannelsPage />} />
+              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </StoreProvider>
+        </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

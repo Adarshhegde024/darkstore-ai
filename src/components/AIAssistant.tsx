@@ -7,6 +7,8 @@ import { X, Send, Sparkles, Loader2 } from "lucide-react";
 import aiAssistant from "@/assets/ai-assistant.png";
 import { createSSEParser } from "@/lib/sse";
 import type { Store } from "@/hooks/useStores";
+import { streamLocalAssistantResponse } from "@/lib/aiAssistantEngine";
+import { connectionManager } from "@/lib/connectionManager";
 
 interface Message {
   role: "user" | "assistant";
@@ -109,6 +111,20 @@ const AIAssistant = ({ store, onClose }: AIAssistantProps) => {
     abortRef.current = controller;
 
     try {
+      if (!connectionManager.isCloudMode()) {
+        let soFar = "";
+        await streamLocalAssistantResponse(
+          content,
+          store.id,
+          (delta) => {
+            soFar += delta;
+            setLast((m) => ({ ...m, content: soFar }));
+          },
+          controller.signal,
+        );
+        return;
+      }
+
       const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
       const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant-chat`, {
         method: "POST",
@@ -140,15 +156,29 @@ const AIAssistant = ({ store, onClose }: AIAssistantProps) => {
         parser.push(decoder.decode(value, { stream: true }));
       }
       parser.flush();
-      if (!soFar) setLast(() => ({ role: "assistant", content: "I didn't get a response. Please try again.", error: true }));
+      if (!soFar) throw new Error("Empty response from cloud AI");
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
-      console.error(err);
-      setLast(() => ({
-        role: "assistant",
-        content: `Sorry, I hit an error: ${(err as Error).message}. Please try again.`,
-        error: true,
-      }));
+      console.warn("Cloud assistant unavailable, streaming from Local DarkStore AI Engine:", err);
+
+      try {
+        let soFar = "";
+        await streamLocalAssistantResponse(
+          content,
+          store.id,
+          (delta) => {
+            soFar += delta;
+            setLast((m) => ({ ...m, content: soFar }));
+          },
+          controller.signal,
+        );
+      } catch (localErr) {
+        setLast(() => ({
+          role: "assistant",
+          content: `Sorry, I hit an error: ${(err as Error).message}. Please try again.`,
+          error: true,
+        }));
+      }
     } finally {
       setStreaming(false);
       abortRef.current = null;

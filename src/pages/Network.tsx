@@ -10,6 +10,7 @@ import AppHeader from "@/components/AppHeader";
 import { AddStoreDialog } from "@/components/dialogs/AddStoreDialog";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrentStore } from "@/hooks/useStores";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAlerts, useDailySales, useProducts, useRealtimeSync, useStoreActions } from "@/hooks/useStoreData";
 import { buildProductInsights, storeDayKey } from "@/lib/forecast";
 import { formatCover, formatINR } from "@/lib/metrics";
@@ -20,6 +21,7 @@ const scoreClass = (s: number) =>
 
 const NetworkPage = () => {
   const { stores, setStoreId, selectStoreCode, isLoading: storesLoading } = useCurrentStore();
+  const { isPicker, canAddStore } = useAuth();
   useRealtimeSync("all");
   const products = useProducts("all");
   const daily = useDailySales("all");
@@ -89,10 +91,23 @@ const NetworkPage = () => {
               Compare every dark store side by side and rebalance stock before buying more.
             </p>
           </div>
-          <Button onClick={() => setAddOpen(true)}>
-            <Plus className="mr-1 h-4 w-4" /> Add store
-          </Button>
+          {canAddStore && (
+            <Button onClick={() => setAddOpen(true)}>
+              <Plus className="mr-1 h-4 w-4" /> Add store
+            </Button>
+          )}
         </div>
+
+        {isPicker && (
+          <Card className="border-amber-500/30 bg-amber-500/10 p-4 text-sm text-foreground flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0" />
+              <span>
+                <strong>Warehouse Picker View:</strong> Inter-store transfers and network configuration require Store Manager or Administrator role.
+              </span>
+            </div>
+          </Card>
+        )}
 
         {error ? (
           <Card className="flex flex-col items-center gap-3 border-destructive/50 p-10 text-center">
@@ -220,7 +235,12 @@ const NetworkPage = () => {
                           <Badge variant="secondary" className="font-mono">{storeById.get(t.toStoreId)?.code}</Badge>
                           <span className="w-20 text-right font-semibold">{t.quantity} units</span>
                         </div>
-                        <Button size="sm" disabled={busy !== null} onClick={() => runTransfer(t)}>
+                        <Button
+                          size="sm"
+                          disabled={busy !== null || isPicker}
+                          onClick={() => runTransfer(t)}
+                          title={isPicker ? "Manager or Admin required" : undefined}
+                        >
                           {busy === id ? "Moving…" : "Transfer"}
                         </Button>
                       </div>

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useStoreActions, type Order, type Product } from "@/hooks/useStoreData";
+import { useSuppliers } from "@/hooks/useSuppliers";
 import { LEAD_TIME_DAYS, type ProductInsight } from "@/lib/forecast";
 import { formatCover, formatINR } from "@/lib/metrics";
-import { ShoppingCart, Sparkles } from "lucide-react";
+import { ShoppingCart, Sparkles, Truck, Clock, Layers } from "lucide-react";
 
 interface GenerateOrderDialogProps {
   open: boolean;
@@ -25,6 +27,7 @@ export const GenerateOrderDialog = ({ open, onOpenChange, products, insights, or
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const { createPurchaseOrders } = useStoreActions();
+  const { data: suppliers = [] } = useSuppliers();
 
   // Candidates: below threshold, or running out before a new order could land,
   // and not already on an open purchase order.
@@ -46,10 +49,18 @@ export const GenerateOrderDialog = ({ open, onOpenChange, products, insights, or
     if (!open) return;
     const ids = preselect?.length ? preselect.filter((id) => candidates.some((c) => c.id === id)) : [];
     setSelected(new Set(ids.length ? ids : candidates.map((c) => c.id)));
-    setQty(Object.fromEntries(candidates.map((c) => [c.id, String(insights.get(c.id)?.suggestedOrderQty ?? 0)])));
+
+    const initialQtys: Record<string, string> = {};
+    for (const c of candidates) {
+      const suggested = insights.get(c.id)?.suggestedOrderQty ?? 0;
+      const sup = suppliers.find((s) => s.category.toLowerCase() === c.category.toLowerCase());
+      const effectiveMoq = sup?.min_order_qty ?? 1;
+      initialQtys[c.id] = String(Math.max(suggested, effectiveMoq));
+    }
+    setQty(initialQtys);
     // Only reset when the dialog opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, suppliers]);
 
   const lines = candidates
     .filter((p) => selected.has(p.id))
@@ -100,25 +111,55 @@ export const GenerateOrderDialog = ({ open, onOpenChange, products, insights, or
           ) : (
             candidates.map((p) => {
               const ins = insights.get(p.id);
+              const sup = suppliers.find((s) => s.category.toLowerCase() === p.category.toLowerCase()) || suppliers[0];
+              const currentQ = Number(qty[p.id]) || 0;
+              const isBelowMoq = sup && currentQ < sup.min_order_qty;
+
               return (
-                <div key={p.id} className="flex items-center gap-3 rounded-lg border bg-secondary/30 p-3">
-                  <Checkbox checked={selected.has(p.id)} onCheckedChange={() => toggle(p.id)} aria-label={`Include ${p.name}`} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{p.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Stock {p.stock} / {p.reorder_threshold} · {ins ? formatCover(ins.daysOfCover) : "—"} cover
-                    </p>
+                <div key={p.id} className="rounded-lg border bg-secondary/30 p-3 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <Checkbox checked={selected.has(p.id)} onCheckedChange={() => toggle(p.id)} aria-label={`Include ${p.name}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Stock {p.stock} / {p.reorder_threshold} · {ins ? formatCover(ins.daysOfCover) : "—"} cover
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <Input
+                        type="number"
+                        min={1}
+                        step={1}
+                        className={`h-8 w-24 text-right font-mono ${isBelowMoq ? "border-amber-500 text-amber-500" : ""}`}
+                        value={qty[p.id] ?? ""}
+                        onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
+                        disabled={!selected.has(p.id)}
+                        aria-label={`Quantity for ${p.name}`}
+                      />
+                    </div>
                   </div>
-                  <Input
-                    type="number"
-                    min={1}
-                    step={1}
-                    className="h-8 w-20"
-                    value={qty[p.id] ?? ""}
-                    onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
-                    disabled={!selected.has(p.id)}
-                    aria-label={`Quantity for ${p.name}`}
-                  />
+
+                  {sup && (
+                    <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground border-t border-border/40 pt-1.5 pl-7 gap-1">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <Truck className="h-3 w-3 text-primary flex-shrink-0" />
+                        <span className="truncate">{sup.name}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <Badge variant="outline" className="text-[10px] h-4 px-1 py-0 border-emerald-500/30 text-emerald-400">
+                          <Clock className="h-2.5 w-2.5 mr-0.5" /> {sup.lead_time_days}d lead time
+                        </Badge>
+                        <Badge variant="secondary" className="text-[10px] h-4 px-1 py-0">
+                          MOQ {sup.min_order_qty}
+                        </Badge>
+                        {isBelowMoq && (
+                          <Badge variant="destructive" className="text-[10px] h-4 px-1 py-0 bg-amber-500/20 text-amber-500 border-amber-500/30">
+                            Below MOQ
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })

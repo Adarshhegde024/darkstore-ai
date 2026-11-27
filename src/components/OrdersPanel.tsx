@@ -7,12 +7,16 @@ import { formatDistanceToNow } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useStoreActions, type Order } from "@/hooks/useStoreData";
 import { useStoreDialogs } from "./dialogs/StoreDialogsProvider";
+import { useAuth } from "@/contexts/AuthContext";
+import { SupplierDirectoryDialog } from "./suppliers/SupplierDirectoryDialog";
 
 const OrdersPanel = ({ orders }: { orders: Order[] }) => {
   const [busy, setBusy] = useState<string | null>(null);
+  const [suppliersOpen, setSuppliersOpen] = useState(false);
   const { toast } = useToast();
   const { receiveOrder, cancelOrder } = useStoreActions();
   const { openGenerateOrder } = useStoreDialogs();
+  const { canCreatePO } = useAuth();
 
   const open = orders.filter((o) => o.status === "pending" || o.status === "processing");
   const recent = orders.filter((o) => o.status === "completed").slice(0, 3);
@@ -39,9 +43,16 @@ const OrdersPanel = ({ orders }: { orders: Order[] }) => {
           </h3>
           <p className="text-sm text-muted-foreground">{open.length} open · receive to add stock</p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => openGenerateOrder()}>
-          <ShoppingCart className="mr-1 h-4 w-4" /> New
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={() => setSuppliersOpen(true)} title="View Vendors & MOQs">
+            <Truck className="mr-1 h-3.5 w-3.5 text-primary" /> Vendors
+          </Button>
+          {canCreatePO && (
+            <Button size="sm" variant="outline" onClick={() => openGenerateOrder()}>
+              <ShoppingCart className="mr-1 h-4 w-4" /> New
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -61,16 +72,18 @@ const OrdersPanel = ({ orders }: { orders: Order[] }) => {
             >
               <PackageCheck className="mr-1 h-4 w-4" /> Receive
             </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8"
-              aria-label="Cancel order"
-              disabled={busy === o.id}
-              onClick={() => run(o.id, () => cancelOrder(o.id), "Order cancelled")}
-            >
-              <X className="h-4 w-4" />
-            </Button>
+            {canCreatePO && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8"
+                aria-label="Cancel order"
+                disabled={busy === o.id}
+                onClick={() => run(o.id, () => cancelOrder(o.id), "Order cancelled")}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         ))}
       </div>
@@ -86,6 +99,7 @@ const OrdersPanel = ({ orders }: { orders: Order[] }) => {
           ))}
         </div>
       )}
+      <SupplierDirectoryDialog open={suppliersOpen} onOpenChange={setSuppliersOpen} />
     </Card>
   );
 };

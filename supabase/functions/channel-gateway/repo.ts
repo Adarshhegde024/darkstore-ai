@@ -16,6 +16,23 @@ export function supabaseRepo(db: SupabaseClient): Repo {
       return s?.webhook_secret ?? null;
     },
 
+    async getChannelCredentials(code) {
+      const res = await db.rpc("get_channel_credentials", { p_channel_code: code });
+      if (res.error || !res.data || !(res.data as unknown[]).length) return null;
+      const row = (res.data as unknown as Record<string, unknown>[])[0];
+      return {
+        apiKey: (row.api_key as string) ?? undefined,
+        apiSecret: (row.api_secret as string) ?? undefined,
+        merchantId: (row.merchant_id as string) ?? undefined,
+        baseUrl: (row.base_url as string) ?? undefined,
+        environment: ((row.environment as string) ?? "sandbox") as "sandbox" | "production",
+      };
+    },
+
+    async setChannelVerified(code, ok) {
+      await db.rpc("set_channel_verified", { p_channel_code: code, p_ok: ok });
+    },
+
     async ingestOrder(code, e) {
       return must(
         await db.rpc("ingest_channel_order", {

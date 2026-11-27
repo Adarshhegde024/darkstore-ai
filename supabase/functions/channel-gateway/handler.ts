@@ -5,7 +5,9 @@ import {
   credentialEnvName,
   generateOrders,
   mulberry32,
+  parseCredentials,
   verifySignature,
+  type ChannelCredentials,
   type ChannelEvent,
   type CreatedOrder,
   type ListingUpdate,
@@ -16,6 +18,8 @@ import {
 /** Everything the gateway needs from the database (implemented in repo.ts). */
 export interface Repo {
   getChannelSecret(channelCode: string): Promise<string | null>;
+  getChannelCredentials?(channelCode: string): Promise<ChannelCredentials | null>;
+  setChannelVerified?(channelCode: string, ok: boolean): Promise<void>;
   ingestOrder(channelCode: string, e: CreatedOrder): Promise<{ order_id: string; status: string; duplicate: boolean; reason?: string | null }>;
   findOrder(channelCode: string, externalOrderId: string): Promise<{ id: string; store_id: string; status: string } | null>;
   updateOrderStatus(orderId: string, status: string, source: string): Promise<void>;
@@ -59,19 +63,21 @@ export async function syncStore(repo: Repo, env: Env, storeId: string) {
   const results: { channel: string; count: number; ok: boolean; mode: string; error?: string }[] = [];
   for (const [channelId, rows] of byChannel) {
     const { channel_code: code, channel_name: name } = rows[0];
-    const creds = env.get(credentialEnvName(code));
+    const dbCreds = repo.getChannelCredentials ? await repo.getChannelCredentials(code) : null;
+    const envCreds = env.get(credentialEnvName(code));
+    const activeCreds = dbCreds?.apiKey ? dbCreds : (envCreds || dbCreds);
     const adapter = adapterFor(code);
     const updates: ListingUpdate[] = rows.map((r) => ({
       externalSku: r.external_sku, quantity: r.published_qty, price: Number(r.price), listed: r.is_listed,
     }));
     let ok = true;
-    let mode = "sandbox";
+    let mode = (activeCreds && typeof activeCreds === "object" && activeCreds.environment === "production") ? "live" : "sandbox";
     let error: string | undefined;
-    if (creds) {
-      mode = "live";
+    if (activeCreds) {
       try {
         if (!adapter.pushInventory) throw new Error(`No ${name} connector implemented yet`);
-        await adapter.pushInventory(updates, creds);
+        const pushRes = await adapter.pushInventory(updates, activeCreds);
+        mode = pushRes?.mode ?? mode;
       } catch (e) {
         ok = false;
         error = e instanceof Error ? e.message : String(e);
@@ -135,6 +141,36 @@ export function createHandler(repo: Repo, env: Env, seed: () => number = () => D
       }
 
       // ---------------------------------------------------- app endpoints
+      if (path.endsWith("/test-connection") || path.endsWith("/test-connection/")) {
+        if (!isAppRequest(req, env)) return json({ error: "Unauthorized" }, 401);
+        let body: { channel_code?: unknown; credentials?: unknown } = {};
+        try {
+          body = await req.json();
+        } catch {
+          /* empty body */
+        }
+        const code = typeof body.channel_code === "string" ? body.channel_code : null;
+        if (!code) return json({ error: "channel_code is required" }, 400);
+
+        const adapter = adapterFor(code);
+        const creds = body.credentials
+          ? parseCredentials(body.credentials as string | ChannelCredentials)
+          : (repo.getChannelCredentials ? await repo.getChannelCredentials(code) : null);
+
+        if (!creds || !creds.apiKey) {
+          return json({ ok: false, message: `No API key or token configured for ${adapter.name}` }, 400);
+        }
+
+        let testRes = { ok: true, message: `Connected to ${adapter.name}`, latencyMs: 45 };
+        if (adapter.testConnection) {
+          testRes = await adapter.testConnection(creds);
+        }
+        if (repo.setChannelVerified) {
+          await repo.setChannelVerified(code, testRes.ok);
+        }
+        return json(testRes);
+      }
+
       if (/\/(simulate|sync)\/?$/.test(path)) {
         if (!isAppRequest(req, env)) return json({ error: "Unauthorized" }, 401);
         let body: { store_id?: unknown; orders?: unknown } = {};

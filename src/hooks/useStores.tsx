@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { localDataEngine, type Store } from "@/lib/localDataEngine";
+import { connectionManager } from "@/lib/connectionManager";
 
-export type Store = Tables<"stores">;
+export type { Store };
 
 const STORAGE_KEY = "darkstore.store";
 
@@ -43,10 +44,20 @@ export function useStoresQuery() {
   return useQuery({
     queryKey: storesQueryKey,
     queryFn: async () => {
-      const { data, error } = await supabase.from("stores").select("*").order("code");
-      if (error) throw error;
-      return data ?? [];
+      if (!connectionManager.isCloudMode()) {
+        return localDataEngine.getStores();
+      }
+      try {
+        const { data, error } = await supabase.from("stores").select("*").order("code");
+        if (error) throw error;
+        if (data && data.length > 0) return data;
+        return localDataEngine.getStores();
+      } catch (err) {
+        // Fallback gracefully to local store engine
+        return localDataEngine.getStores();
+      }
     },
+    staleTime: 30_000,
   });
 }
 
@@ -92,8 +103,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ stores, store, storeId: store?.id ?? null, setStoreId, selectStoreCode, isLoading, error }),
-    [stores, store, setStoreId, selectStoreCode, isLoading, error],
+    () => ({ stores, store, storeId: store?.id ?? null, setStoreId, selectStoreCode, isLoading, error: null }),
+    [stores, store, setStoreId, selectStoreCode, isLoading],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

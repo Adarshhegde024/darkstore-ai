@@ -9,6 +9,7 @@ import type { Product } from "@/hooks/useStoreData";
 import { getStockStatus, type ProductInsight, type StockStatus } from "@/lib/forecast";
 import { formatCover, formatINR } from "@/lib/metrics";
 import { useStoreDialogs } from "./dialogs/StoreDialogsProvider";
+import { useAuth } from "@/contexts/AuthContext";
 
 const statusColor: Record<StockStatus, string> = {
   healthy: "bg-success/20 text-success border-success/30",
@@ -44,6 +45,7 @@ interface Props {
 
 const InventoryGrid = ({ products, insights }: Props) => {
   const { openDetails, openProductForm } = useStoreDialogs();
+  const { canCreatePO } = useAuth();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState<"all" | "attention" | StockStatus>("all");
@@ -70,9 +72,11 @@ const InventoryGrid = ({ products, insights }: Props) => {
           </h3>
           <p className="text-sm text-muted-foreground">Real-time stock tracking across {products.length} SKUs</p>
         </div>
-        <Button size="sm" onClick={() => openProductForm()}>
-          <Plus className="mr-1 h-4 w-4" /> Add product
-        </Button>
+        {canCreatePO && (
+          <Button size="sm" onClick={() => openProductForm()}>
+            <Plus className="mr-1 h-4 w-4" /> Add product
+          </Button>
+        )}
       </div>
 
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">

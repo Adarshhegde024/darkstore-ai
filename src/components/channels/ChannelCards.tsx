@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Settings2, TrendingDown, TrendingUp } from "lucide-react";
+import { Settings2, TrendingDown, TrendingUp, Key, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useChannelActions, type Channel, type StoreChannel } from "@/hooks/useChannels";
+import { useChannelActions, useChannelCredentialsStatus, type Channel, type StoreChannel } from "@/hooks/useChannels";
 import type { Product } from "@/hooks/useStoreData";
 import { channelAvailableQty, type ChannelBreakdownRow } from "@/lib/channels";
 import { formatINR } from "@/lib/metrics";
+import { ChannelCredentialsDialog } from "./ChannelCredentialsDialog";
 
 export const ChannelDot = ({ color, className = "" }: { color: string; className?: string }) => (
   <span className={`inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full ${className}`} style={{ backgroundColor: color }} />
@@ -135,10 +136,13 @@ interface CardsProps {
 
 export function ChannelCards({ storeId, rows, configs, ordersToday, products }: CardsProps) {
   const [editing, setEditing] = useState<Channel | null>(null);
+  const [credsChannel, setCredsChannel] = useState<Channel | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const { setStoreChannel } = useChannelActions();
+  const { data: credentialsStatus } = useChannelCredentialsStatus();
   const { toast } = useToast();
   const cfg = new Map(configs.map((c) => [c.channel_id, c]));
+  const credsMap = new Map((credentialsStatus ?? []).map((s) => [s.channel_code, s]));
 
   const toggle = async (channel: Channel, c?: StoreChannel) => {
     setBusy(channel.id);
@@ -156,12 +160,18 @@ export function ChannelCards({ storeId, rows, configs, ordersToday, products }: 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {rows.map(({ channel, units, revenue, commission, net, sharePct, unitsWowPct }) => {
           const c = cfg.get(channel.id);
+          const credStatus = credsMap.get(channel.code);
+          const isProd = credStatus?.environment === "production";
+          const hasKey = Boolean(credStatus?.has_api_key);
+
           return (
             <Card key={channel.id} className={`relative overflow-hidden border-border bg-card p-4 ${c?.is_live ? "" : "opacity-70"}`}>
               <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: channel.color }} />
-              <div className="mb-3 flex items-start justify-between gap-2">
+              <div className="mb-2 flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">{channel.name}</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate font-semibold text-foreground">{channel.name}</p>
+                  </div>
                   <p className="text-xs text-muted-foreground">
                     {c?.is_live ? "Live" : "Paused"} · buffer {c?.buffer_pct ?? 0}% + {c?.buffer_units ?? 0}
                   </p>
@@ -173,11 +183,45 @@ export function ChannelCards({ storeId, rows, configs, ordersToday, products }: 
                     onCheckedChange={() => toggle(channel as Channel, c)}
                     aria-label={`${channel.name} live`}
                   />
+                  {channel.kind !== "direct" && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      onClick={() => setCredsChannel(channel as Channel)}
+                      title={`${channel.name} API Credentials`}
+                    >
+                      <Key className="h-4 w-4" />
+                    </Button>
+                  )}
                   <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditing(channel as Channel)} aria-label={`${channel.name} settings`}>
                     <Settings2 className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
+
+              {channel.kind !== "direct" && (
+                <div className="mb-3 flex items-center gap-1.5">
+                  {isProd && hasKey ? (
+                    <Badge variant="outline" className="h-4 border-success/40 bg-success/10 px-1.5 text-[10px] text-success font-medium">
+                      <CheckCircle2 className="mr-1 h-2.5 w-2.5" /> Production API
+                    </Badge>
+                  ) : isProd ? (
+                    <Badge variant="outline" className="h-4 border-warning/40 bg-warning/10 px-1.5 text-[10px] text-warning font-medium">
+                      <ShieldAlert className="mr-1 h-2.5 w-2.5" /> Key Required
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="h-4 border-primary/30 bg-primary/10 px-1.5 text-[10px] text-primary font-medium">
+                      Sandbox Simulator
+                    </Badge>
+                  )}
+                  {credStatus?.merchant_id && (
+                    <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[120px]">
+                      {credStatus.merchant_id}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div>
                   <p className="text-muted-foreground">Orders today</p>
@@ -225,6 +269,12 @@ export function ChannelCards({ storeId, rows, configs, ordersToday, products }: 
           products={products}
         />
       )}
+      <ChannelCredentialsDialog
+        open={Boolean(credsChannel)}
+        onOpenChange={(o) => !o && setCredsChannel(null)}
+        channels={rows.map((r) => r.channel as Channel)}
+        initialChannelCode={credsChannel?.code}
+      />
     </>
   );
 }
