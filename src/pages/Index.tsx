@@ -11,6 +11,7 @@ import DemandForecast from "@/components/DemandForecast";
 import AppHeader from "@/components/AppHeader";
 import QuickActions from "@/components/QuickActions";
 import OrdersPanel from "@/components/OrdersPanel";
+import { ChannelMixCard } from "@/components/channels/ChannelMixCard";
 import { StoreDialogsProvider } from "@/components/dialogs/StoreDialogsProvider";
 import { useRealtimeSync, useStoreAnalytics } from "@/hooks/useStoreData";
 import { formatINR } from "@/lib/metrics";
@@ -161,6 +162,7 @@ const Index = () => {
               </div>
               <div className="space-y-6">
                 <QuickActions alerts={alerts} />
+                <ChannelMixCard storeId={storeId!} />
                 <OrdersPanel orders={orders} />
               </div>
             </div>

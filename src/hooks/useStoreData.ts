@@ -122,7 +122,8 @@ export function useRealtimeSync(scope: Scope | null) {
         invalidate([queryKeys.products, queryKeys.alerts]))
       .on("postgres_changes", { event: "*", schema: "public", table: "alerts", filter }, invalidate([queryKeys.alerts]))
       .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter }, invalidate([queryKeys.orders]))
-      .on("postgres_changes", { event: "*", schema: "public", table: "sales", filter }, invalidate([queryKeys.dailySales]))
+      .on("postgres_changes", { event: "*", schema: "public", table: "sales", filter },
+        invalidate([queryKeys.dailySales, ["channel-sales"]]))
       .on("postgres_changes", { event: "*", schema: "public", table: "stores" }, invalidate([storesQueryKey]))
       .subscribe();
     return () => {

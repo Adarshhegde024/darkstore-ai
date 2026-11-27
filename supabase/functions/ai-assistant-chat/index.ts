@@ -72,7 +72,8 @@ async function buildStoreContext(storeId: string | null): Promise<string> {
   if (!store) return "LIVE STORE DATA: no stores have been set up yet.";
   const code = new Map(stores.map((s) => [s.id, s.code]));
 
-  const [products, network, sales, alerts, orders] = await Promise.all([
+  const midnight = new Date(`${today}T00:00:00+05:30`).toISOString();
+  const [products, network, sales, alerts, orders, channels, channelSales, channelOrders] = await Promise.all([
     db.from("products").select("id, name, category, stock, reorder_threshold, price, expiry_date, demand_level")
       .eq("store_id", store.id).order("name").limit(300),
     db.from("products").select("id, store_id, name, stock, reorder_threshold").limit(3000),
@@ -81,6 +82,9 @@ async function buildStoreContext(storeId: string | null): Promise<string> {
       .order("created_at", { ascending: false }).limit(30),
     db.from("orders").select("quantity, status, product_id").eq("store_id", store.id)
       .in("status", ["pending", "processing"]).limit(100),
+    db.from("channels").select("id, name, commission_pct"),
+    db.from("daily_channel_sales").select("channel_id, day, units, revenue").eq("store_id", store.id).gte("day", since).lt("day", today).limit(5000),
+    db.from("channel_orders").select("channel_id, status, reject_reason").eq("store_id", store.id).gte("placed_at", midnight).limit(2000),
   ]);
 
   if (products.error) {
@@ -147,6 +151,39 @@ async function buildStoreContext(storeId: string | null): Promise<string> {
     crossStore.push(`- ${p.name} → ${parts.join("; ")}`);
   }
 
+  // Sales channel mix (last 7 full days) and today's channel orders.
+  const chName = new Map((channels.data ?? []).map((c) => [c.id, c]));
+  const mix = new Map<string, { units: number; revenue: number }>();
+  for (const r of channelSales.data ?? []) {
+    if (!r.channel_id || r.day < last7Start) continue;
+    const m = mix.get(r.channel_id) ?? { units: 0, revenue: 0 };
+    m.units += Number(r.units) || 0;
+    m.revenue += Number(r.revenue) || 0;
+    mix.set(r.channel_id, m);
+  }
+  const mixLines = [...mix.entries()]
+    .sort((a, b) => b[1].revenue - a[1].revenue)
+    .map(([id, m]) => {
+      const c = chName.get(id);
+      const commission = (m.revenue * Number(c?.commission_pct ?? 0)) / 100;
+      return `- ${c?.name ?? "Unknown"}: ${m.units} units, ₹${Math.round(m.revenue)} gross, ₹${Math.round(m.revenue - commission)} net after ${Number(c?.commission_pct ?? 0)}% commission`;
+    });
+  const todayByChannel = new Map<string, { total: number; rejected: number; open: number }>();
+  const rejectReasons = new Map<string, number>();
+  for (const o of channelOrders.data ?? []) {
+    const t = todayByChannel.get(o.channel_id) ?? { total: 0, rejected: 0, open: 0 };
+    t.total++;
+    if (o.status === "rejected") {
+      t.rejected++;
+      if (o.reject_reason) rejectReasons.set(o.reject_reason, (rejectReasons.get(o.reject_reason) ?? 0) + 1);
+    }
+    if (["accepted", "packed", "dispatched"].includes(o.status)) t.open++;
+    todayByChannel.set(o.channel_id, t);
+  }
+  const todayLines = [...todayByChannel.entries()].map(
+    ([id, t]) => `- ${chName.get(id)?.name ?? "Unknown"}: ${t.total} orders, ${t.open} open, ${t.rejected} rejected`,
+  );
+
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const profile = byWeekday.map((u, i) => `${weekdays[i]} ${Math.round(u / 2)}`).join(", ");
 
@@ -163,6 +200,15 @@ async function buildStoreContext(storeId: string | null): Promise<string> {
     `Open alerts in ${store.code} (${alerts.data?.length ?? 0}):`,
     ...(alerts.data ?? []).map((a) => `- [${a.type}] ${a.title}: ${a.message}`),
     "",
+    `Sales by channel in ${store.code} (last 7 days):`,
+    ...(mixLines.length ? mixLines : ["- no channel sales recorded"]),
+    "",
+    `Channel orders today in ${store.code}:`,
+    ...(todayLines.length ? todayLines : ["- none yet"]),
+    ...(rejectReasons.size
+      ? [`Top rejection reasons today: ${[...rejectReasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([r, n]) => `${r} (${n})`).join("; ")}`]
+      : []),
+    "",
     crossStore.length
       ? `Other stores' stock for SKUs running low in ${store.code} ("can spare" = above their threshold + 9 days of their own demand):`
       : `No other store stocks the SKUs running low in ${store.code}, or nothing is running low.`,
@@ -172,6 +218,7 @@ async function buildStoreContext(storeId: string | null): Promise<string> {
 
 const SYSTEM_PROMPT = `You are DarkStore AI's store operations assistant for a network of quick-commerce dark stores in India.
 You help the manager of the current store with inventory, demand, replenishment, expiry and stock optimisation.
+The store sells one shared stock pool on many delivery apps (Swiggy Instamart, Blinkit, Zepto, Flipkart Minutes, Amazon Now, BigBasket and its own app), so you can also advise on channel mix, commissions, rejected orders and per-channel safety buffers.
 
 Rules:
 - Base every number on the LIVE STORE DATA below. Never invent products, stock levels or sales.

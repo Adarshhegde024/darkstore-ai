@@ -9,7 +9,8 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:functions": "deno test --allow-env supabase/functions/"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

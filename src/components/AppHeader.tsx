@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Sparkles, MessageSquare, LayoutDashboard, Network, Plus } from "lucide-react";
+import { Sparkles, MessageSquare, LayoutDashboard, Network, Plus, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCurrentStore } from "@/hooks/useStores";
@@ -37,6 +37,9 @@ const AppHeader = () => {
           <nav className="flex items-center gap-1" aria-label="Main">
             <NavLink to={{ pathname: "/", search }} end className={navClass}>
               <LayoutDashboard className="h-4 w-4" /> Store
+            </NavLink>
+            <NavLink to={{ pathname: "/channels", search }} className={navClass}>
+              <Radio className="h-4 w-4" /> Channels
             </NavLink>
             <NavLink to={{ pathname: "/network", search }} className={navClass}>
               <Network className="h-4 w-4" /> Network

@@ -152,6 +152,8 @@ export type Database = {
           sold_at: string
           unit_price: number
           store_id: string
+          channel_id: string | null
+          channel_order_id: string | null
         }
         Insert: {
           id?: string
@@ -160,6 +162,8 @@ export type Database = {
           sold_at?: string
           unit_price: number
           store_id?: string
+          channel_id?: string | null
+          channel_order_id?: string | null
         }
         Update: {
           id?: string
@@ -168,6 +172,8 @@ export type Database = {
           sold_at?: string
           unit_price?: number
           store_id?: string
+          channel_id?: string | null
+          channel_order_id?: string | null
         }
         Relationships: [
           {
@@ -185,8 +191,236 @@ export type Database = {
         Update: { city?: string | null; code?: string; created_at?: string; id?: string; name?: string }
         Relationships: []
       }
+      channels: {
+        Row: {
+          code: string
+          color: string
+          commission_pct: number
+          created_at: string
+          id: string
+          is_active: boolean
+          kind: string
+          name: string
+          sla_minutes: number
+        }
+        Insert: {
+          code: string
+          color?: string
+          commission_pct?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind: string
+          name: string
+          sla_minutes?: number
+        }
+        Update: {
+          code?: string
+          color?: string
+          commission_pct?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind?: string
+          name?: string
+          sla_minutes?: number
+        }
+        Relationships: []
+      }
+      store_channels: {
+        Row: {
+          buffer_pct: number
+          buffer_units: number
+          channel_id: string
+          is_live: boolean
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          buffer_pct?: number
+          buffer_units?: number
+          channel_id: string
+          is_live?: boolean
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          buffer_pct?: number
+          buffer_units?: number
+          channel_id?: string
+          is_live?: boolean
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      channel_listings: {
+        Row: {
+          channel_id: string
+          external_sku: string
+          id: string
+          is_listed: boolean
+          last_synced_at: string | null
+          price: number
+          product_id: string
+          published_qty: number
+          store_id: string
+          sync_error: string | null
+          sync_status: string
+          updated_at: string
+        }
+        Insert: {
+          channel_id: string
+          external_sku: string
+          id?: string
+          is_listed?: boolean
+          last_synced_at?: string | null
+          price: number
+          product_id: string
+          published_qty?: number
+          store_id: string
+          sync_error?: string | null
+          sync_status?: string
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string
+          external_sku?: string
+          id?: string
+          is_listed?: boolean
+          last_synced_at?: string | null
+          price?: number
+          product_id?: string
+          published_qty?: number
+          store_id?: string
+          sync_error?: string | null
+          sync_status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      channel_orders: {
+        Row: {
+          accepted_at: string | null
+          channel_id: string
+          customer_area: string | null
+          delivered_at: string | null
+          external_order_id: string
+          id: string
+          item_count: number
+          placed_at: string
+          reject_reason: string | null
+          status: string
+          store_id: string
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          channel_id: string
+          customer_area?: string | null
+          delivered_at?: string | null
+          external_order_id: string
+          id?: string
+          item_count?: number
+          placed_at?: string
+          reject_reason?: string | null
+          status?: string
+          store_id: string
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          channel_id?: string
+          customer_area?: string | null
+          delivered_at?: string | null
+          external_order_id?: string
+          id?: string
+          item_count?: number
+          placed_at?: string
+          reject_reason?: string | null
+          status?: string
+          store_id?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      channel_order_items: {
+        Row: {
+          external_sku: string
+          id: string
+          listing_id: string | null
+          name: string
+          order_id: string
+          product_id: string | null
+          quantity: number
+          unit_price: number
+        }
+        Insert: {
+          external_sku: string
+          id?: string
+          listing_id?: string | null
+          name: string
+          order_id: string
+          product_id?: string | null
+          quantity: number
+          unit_price: number
+        }
+        Update: {
+          external_sku?: string
+          id?: string
+          listing_id?: string | null
+          name?: string
+          order_id?: string
+          product_id?: string | null
+          quantity?: number
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "channel_order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "channel_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      channel_events: {
+        Row: {
+          channel_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          message: string
+          store_id: string
+        }
+        Insert: {
+          channel_id?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          message: string
+          store_id: string
+        }
+        Update: {
+          channel_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          message?: string
+          store_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
+      daily_channel_sales: {
+        Row: { channel_id: string | null; day: string; revenue: number; store_id: string; units: number }
+        Relationships: []
+      }
       daily_product_sales: {
         Row: {
           day: string
@@ -213,6 +447,12 @@ export type Database = {
       }
       cancel_order: { Args: { p_order_id: string }; Returns: undefined }
       create_purchase_orders: { Args: { p_items: Json }; Returns: number }
+      set_listing: { Args: { p_is_listed: boolean; p_listing_id: string; p_price?: number | null }; Returns: undefined }
+      set_store_channel: {
+        Args: { p_buffer_pct?: number; p_buffer_units?: number; p_channel_id: string; p_is_live: boolean; p_store_id: string }
+        Returns: undefined
+      }
+      update_channel_order_status: { Args: { p_order_id: string; p_source?: string; p_status: string }; Returns: string }
       create_store: { Args: { p_city?: string | null; p_code: string; p_name: string }; Returns: string }
       transfer_stock: {
         Args: { p_from_product_id: string; p_notes?: string | null; p_quantity: number; p_to_store_id: string }
